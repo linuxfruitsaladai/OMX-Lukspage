@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# Overlays the OMX-Lukspage QML/JS UI onto /usr/lib/omarchy-splash/ui inside
+# the initramfs after the stock omarchy-splash hook has populated it.
+build() {
+  local ui_dir="/usr/local/share/omx-lukspage/ui"
+  local file
+
+  if [[ ! -d "$ui_dir" ]]; then
+    warning "omx-lukspage: $ui_dir not found; keeping stock omarchy-splash UI"
+    return 0
+  fi
+
+  for file in "$ui_dir"/*.qml "$ui_dir"/*.js; do
+    [[ -f "$file" ]] || continue
+    add_file "$file" "/usr/lib/omarchy-splash/ui/${file##*/}" 644
+  done
+}
+
+help() {
+  cat <<HELPEOF
+Overlays the OMX-Lukspage animated Bayer-dithered pixel field and etched
+OMARCHY wordmark UI onto omarchy-splash inside the initramfs.
+HELPEOF
+}
