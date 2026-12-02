@@ -66,8 +66,9 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 - **`1px`-per-cell background `Canvas` + nearest-neighbor `Scale` transform**: Rasterizes only `gridCols × gridRows` (`~175×100` px) and scales cleanly.
 - **Horizontal run-length batching & zero-GC ticks**: Adjacent cells sharing a palette tone merge into one `ctx.fillRect(...)`, backed by precomputed `Float32Array`/`Uint8Array` buffers and a `256`-entry `SIN_LUT`.
 
-### 3. Update-Safe `omarchy-splash` Overlay & Theme Sync
-- **Zero edits to `/usr/share/omarchy/`**: Instead of patching packaged Omarchy files (which `omarchy update` overwrites), `install.sh` installs a `mkinitcpio` install hook (`/etc/initcpio/install/omx-lukspage`) and drop-in (`/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf`) that run right after `omarchy-splash` and overlay `ui/*.{qml,js}` onto `/usr/lib/omarchy-splash/ui/` inside the initramfs.
+### 3. Verified Immutable Bundle & `omarchy-splash` Overlay
+- **Zero edits to `/usr/share/omarchy/`**: Instead of patching packaged Omarchy files (which `omarchy update` overwrites), `install.sh` enters a single root boundary, stages only the explicit allowlisted `ui/*` and `hook/*` payload files (rejecting symlinks) into a `0700` `root:root` directory under `/run`, and **verifies every byte against `SHA256SUMS` and the pinned reviewed manifest** before installation.
+- **Immutable Root Bundle**: The verified payload is atomically installed as a read-only (`0555`/`0444`) `root:root` bundle at `/usr/local/share/omx-lukspage/`, and `/etc/initcpio/install/omx-lukspage` re-verifies `/usr/local/share/omx-lukspage/SHA256SUMS` and `root` ownership on every `mkinitcpio` / `omarchy-update-boot-splash` build before overlaying files onto `/usr/lib/omarchy-splash/ui/` inside the initramfs.
 - **Automatic Theme Sync**: Reads `/run/omarchy-splash/colors` (injected at boot from the ESP credential updated by `omarchy theme set`), matching `(background|accent)` signatures against all 22 stock `THEME_PALETTES` and computing a harmonious 6-tone palette for custom themes.
 - **Full Protocol Compatibility**: Preserves `/run/omarchy-splash/{request,answer,ready,dismissed,message,colors}`, `Esc` console fallback, `Shift+Tab` layout switching, and `splash.progress` IPC for seamless handoff to `startup-cover.qml`.
 
@@ -92,10 +93,11 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 | `ui/PixelField.qml` | Dual-canvas Bayer pixel field & `OMARCHY` wordmark etch renderer |
 | `ui/PixelFieldModel.js` | Noise tables, 8×8 Bayer matrix, `81×19` wordmark bitmap, & 22 theme palettes |
 | `ui/Password.qml`, `ui/Layouts.qml`, `ui/SplashColors.qml`, `ui/Eye.qml`, `ui/Keyboard.qml` | Key routing, XKB layout switcher, ESP color loader, & vector icons |
-| `hook/omx-lukspage` | `mkinitcpio` install hook overlaying `ui/*.{qml,js}` into the initramfs |
+| `hook/omx-lukspage` | `mkinitcpio` install hook verifying `SHA256SUMS` & overlaying the UI bundle into the initramfs |
 | `hook/zz-omx-lukspage.conf` | `mkinitcpio.conf.d` drop-in appending `omx-lukspage` when `omarchy-splash` is enabled |
+| `SHA256SUMS` | Pinned SHA-256 manifest for all 11 boot-critical UI and hook files |
 | `preview.sh`, `preview.qml` | Safe desktop preview using `QT_QUICK_BACKEND=software` |
-| `install.sh`, `uninstall.sh` | Install hook & rebuild boot images, or cleanly restore stock `omarchy-splash` |
+| `install.sh`, `uninstall.sh` | Verify & stage immutable root bundle, rebuild boot images, or cleanly restore stock `omarchy-splash` |
 
 ---
 

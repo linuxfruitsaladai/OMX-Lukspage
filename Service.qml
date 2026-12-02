@@ -5,7 +5,7 @@ import Quickshell.Io
 // Companion shell service for linuxfruitsaladai.omx-lukspage.
 // Provides IPC helpers (`omarchy-shell lukspage status|preview`) when added
 // via `omarchy plugin add`; boot-splash installation still uses install.sh
-// so the mkinitcpio hook can be written with sudo.
+// so the verified immutable bundle and mkinitcpio hook can be written as root.
 Item {
   id: root
 
@@ -16,16 +16,26 @@ Item {
   readonly property string pluginDir: Qt.resolvedUrl(".").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
   readonly property bool hookInstalled: hookFile.loaded && hookFile.text().length > 0
   readonly property bool dropinInstalled: dropinFile.loaded && dropinFile.text().length > 0
+  readonly property bool bundleInstalled: bundleSumsFile.loaded && bundleSumsFile.text().length > 0
 
   FileView {
     id: hookFile
     path: "/etc/initcpio/install/omx-lukspage"
+    blockLoading: true
     printErrors: false
   }
 
   FileView {
     id: dropinFile
     path: "/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf"
+    blockLoading: true
+    printErrors: false
+  }
+
+  FileView {
+    id: bundleSumsFile
+    path: "/usr/local/share/omx-lukspage/SHA256SUMS"
+    blockLoading: true
     printErrors: false
   }
 
@@ -40,11 +50,13 @@ Item {
     function status(): string {
       hookFile.reload()
       dropinFile.reload()
+      bundleSumsFile.reload()
       return JSON.stringify({
         id: "linuxfruitsaladai.omx-lukspage",
         hookInstalled: root.hookInstalled,
         dropinInstalled: root.dropinInstalled,
-        active: root.hookInstalled && root.dropinInstalled,
+        bundleInstalled: root.bundleInstalled,
+        active: root.hookInstalled && root.dropinInstalled && root.bundleInstalled,
         installScript: root.pluginDir + "/install.sh"
       })
     }

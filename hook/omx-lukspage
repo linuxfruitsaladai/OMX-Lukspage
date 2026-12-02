@@ -1,25 +1,53 @@
 #!/bin/bash
 
-# Overlays the OMX-Lukspage QML/JS UI onto /usr/lib/omarchy-splash/ui inside
-# the initramfs after the stock omarchy-splash hook has populated it.
+# Overlays the verified immutable OMX-Lukspage UI bundle onto
+# /usr/lib/omarchy-splash/ui inside the initramfs after omarchy-splash runs.
 build() {
-  local ui_dir="/usr/local/share/omx-lukspage/ui"
-  local file
+  local bundle_dir="/usr/local/share/omx-lukspage"
+  local ui_dir="$bundle_dir/ui"
+  local sums_file="$bundle_dir/SHA256SUMS"
+  local -a ui_files=(
+    Eye.qml
+    Keyboard.qml
+    Layouts.qml
+    Password.qml
+    PixelField.qml
+    PixelFieldModel.js
+    Splash.qml
+    SplashColors.qml
+    shell.qml
+  )
+  local file rel expected actual
 
-  if [[ ! -d "$ui_dir" ]]; then
-    warning "omx-lukspage: $ui_dir not found; keeping stock omarchy-splash UI"
-    return 0
+  if [[ ! -d "$ui_dir" || -L "$bundle_dir" || -L "$ui_dir" || ! -f "$sums_file" || -L "$sums_file" ]]; then
+    error "omx-lukspage: verified bundle missing or invalid at $bundle_dir"
+    return 1
   fi
 
-  for file in "$ui_dir"/*.qml "$ui_dir"/*.js; do
-    [[ -f "$file" ]] || continue
-    add_file "$file" "/usr/lib/omarchy-splash/ui/${file##*/}" 644
+  if [[ "$(stat -c %u "$bundle_dir")" != "0" || "$(stat -c %u "$ui_dir")" != "0" || "$(stat -c %u "$sums_file")" != "0" ]]; then
+    error "omx-lukspage: bundle at $bundle_dir is not owned by root"
+    return 1
+  fi
+
+  for file in "${ui_files[@]}"; do
+    rel="ui/$file"
+    if [[ ! -f "$ui_dir/$file" || -L "$ui_dir/$file" || "$(stat -c %u "$ui_dir/$file")" != "0" ]]; then
+      error "omx-lukspage: missing or untrusted UI file $ui_dir/$file"
+      return 1
+    fi
+    expected=$(awk -v target="$rel" '$2 == target { print $1; exit }' "$sums_file")
+    actual=$(sha256sum "$ui_dir/$file" | awk '{ print $1 }')
+    if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+      error "omx-lukspage: SHA-256 mismatch for $ui_dir/$file"
+      return 1
+    fi
+    add_file "$ui_dir/$file" "/usr/lib/omarchy-splash/ui/$file" 644
   done
 }
 
 help() {
   cat <<HELPEOF
-Overlays the OMX-Lukspage animated Bayer-dithered pixel field and etched
+Overlays the verified OMX-Lukspage animated Bayer-dithered pixel field and etched
 OMARCHY wordmark UI onto omarchy-splash inside the initramfs.
 HELPEOF
 }
