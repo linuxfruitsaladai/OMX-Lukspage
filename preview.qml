@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import "ui" as Ui
@@ -76,6 +77,7 @@ ShellRoot {
   }
 
   Variants {
+    id: screenVariants
     model: Quickshell.screens
 
     Ui.Splash {

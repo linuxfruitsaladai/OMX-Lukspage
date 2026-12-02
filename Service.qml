@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Companion shell service for linuxfruitsaladai.omx-lukspage.
