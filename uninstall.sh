@@ -6,33 +6,16 @@ HOOK_DEST="/etc/initcpio/install/omx-lukspage"
 DROPIN_DEST="/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf"
 
 REBUILD=1
-AS_ROOT=0
-
-while (($# > 0)); do
-  case "$1" in
-    --no-rebuild)
-      REBUILD=0
-      ;;
-    --as-root)
-      AS_ROOT=1
-      ;;
-    *)
-      echo "Usage: $0 [--no-rebuild]" >&2
-      exit 2
-      ;;
-  esac
-  shift
-done
+if [[ "${1:-}" == "--no-rebuild" ]]; then
+  REBUILD=0
+elif [[ -n "${1:-}" ]]; then
+  echo "Usage: sudo $0 [--no-rebuild]" >&2
+  exit 2
+fi
 
 if (( EUID != 0 )); then
-  if (( AS_ROOT )); then
-    echo "Error: privilege escalation failed." >&2
-    exit 1
-  fi
-  SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-  args=(--as-root)
-  (( REBUILD == 0 )) && args+=(--no-rebuild)
-  exec sudo -- /bin/bash "$SCRIPT_PATH" "${args[@]}"
+  echo "Error: run uninstall.sh as root: sudo /usr/local/share/omx-lukspage/uninstall.sh" >&2
+  exit 1
 fi
 
 echo "Removing OMX-Lukspage bundle, hook, and drop-in..."

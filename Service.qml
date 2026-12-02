@@ -4,8 +4,8 @@ import Quickshell.Io
 
 // Companion shell service for linuxfruitsaladai.omx-lukspage.
 // Provides IPC helpers (`omarchy-shell lukspage status|preview`) when added
-// via `omarchy plugin add`; boot-splash installation still uses install.sh
-// so the verified immutable bundle and mkinitcpio hook can be written as root.
+// via `omarchy plugin add`; boot-splash installation uses the verified
+// release bundle staged into a root-owned directory (see README.md).
 Item {
   id: root
 
@@ -57,7 +57,8 @@ Item {
         dropinInstalled: root.dropinInstalled,
         bundleInstalled: root.bundleInstalled,
         active: root.hookInstalled && root.dropinInstalled && root.bundleInstalled,
-        installScript: root.pluginDir + "/install.sh"
+        bundleDir: "/usr/local/share/omx-lukspage",
+        uninstallScript: "/usr/local/share/omx-lukspage/uninstall.sh"
       })
     }
 

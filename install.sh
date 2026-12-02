@@ -8,20 +8,21 @@ BUNDLE_DEST="/usr/local/share/omx-lukspage"
 HOOK_DEST="/etc/initcpio/install/omx-lukspage"
 DROPIN_DEST="/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf"
 
-# Explicit allowlist of boot-critical files and their reviewed SHA-256 digests.
-read -r -d '' PINNED_SHA256SUMS <<'EOF' || true
-0dac00e9cce807f619911d2a593b42832a4ccc3d5c2369e2c5486a630eeb2da8  ui/Eye.qml
-d4aebedacae42f2b9349ae2f7523d6beba713bbcc7a2abcb7e0a8e2d41ad2924  ui/Keyboard.qml
-f9eb9e6672eaef5cfbbb57c8059b488726dc47562144d0083fa64f4ae3473f90  ui/Layouts.qml
-6a2f3493f35d4f31635356f18e56c30f297b28fcf6b8566313a56c3479c90e2c  ui/Password.qml
-8e16e8131ecd759da3c73c5f44878a2131783a61a38c299f368128d6e98e9542  ui/PixelField.qml
-220c0095af3732154b07661181453dc2461b698fc0152813678f6638e7caaa4c  ui/PixelFieldModel.js
-c8b58fc21571165d612e6fe81920f8a1605ba924771f1f13e407c1e981b7eeb3  ui/Splash.qml
-e29ddca7676eb89f4eec978f547cbcf05d7001a8c36f268c2b22abd92df8b3b8  ui/SplashColors.qml
-cc8122e4411da044d42834a8c5b548b56183c2d96e7f1ad670a028f37b206406  ui/shell.qml
-f7b663212aba5231d9cfb81891e362adbcfa1777ae3c1319e0c8485b61bfcfbc  hook/omx-lukspage
-1af7cc0f4156ade2619f76ac9d1b08ea7d400488b00f051d1275c947ff0c6bca  hook/zz-omx-lukspage.conf
-EOF
+PAYLOAD_FILES=(
+  install.sh
+  uninstall.sh
+  ui/Eye.qml
+  ui/Keyboard.qml
+  ui/Layouts.qml
+  ui/Password.qml
+  ui/PixelField.qml
+  ui/PixelFieldModel.js
+  ui/Splash.qml
+  ui/SplashColors.qml
+  ui/shell.qml
+  hook/omx-lukspage
+  hook/zz-omx-lukspage.conf
+)
 
 UI_FILES=(
   ui/Eye.qml
@@ -34,28 +35,103 @@ UI_FILES=(
   ui/SplashColors.qml
   ui/shell.qml
 )
+
 HOOK_FILES=(
   hook/omx-lukspage
   hook/zz-omx-lukspage.conf
 )
 
 REBUILD=1
-AS_ROOT=0
+TRUST_SUMS_SHA256="${OMX_TRUST_SUMS_SHA256:-}"
+
+usage() {
+  cat <<'USAGE'
+Usage: sudo /run/omx-lukspage-stage/install.sh --trust-sums-sha256 <64-hex-sha256> [--no-rebuild]
+
+Must be executed as root from an independently verified, root-owned,
+non-group/world-writable staging directory (see README.md).
+USAGE
+}
 
 while (($# > 0)); do
   case "$1" in
+    --trust-sums-sha256)
+      shift
+      [[ -n "${1:-}" ]] || { usage >&2; exit 2; }
+      TRUST_SUMS_SHA256="$1"
+      ;;
+    --trust-sums-sha256=*)
+      TRUST_SUMS_SHA256="${1#*=}"
+      ;;
     --no-rebuild)
       REBUILD=0
       ;;
-    --as-root)
-      AS_ROOT=1
+    -h|--help)
+      usage
+      exit 0
       ;;
     *)
-      echo "Usage: $0 [--no-rebuild]" >&2
+      usage >&2
       exit 2
       ;;
   esac
   shift
+done
+
+if (( EUID != 0 )); then
+  echo "Error: install.sh refuses to self-elevate from a user session." >&2
+  echo "Independently verify the release archive and SHA256SUMS first, extract as root into /run/omx-lukspage-stage (0700), and run as root with --trust-sums-sha256 (see README.md)." >&2
+  exit 1
+fi
+
+if [[ ! "$TRUST_SUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "Error: --trust-sums-sha256 requires the 64-character lowercase SHA-256 digest of SHA256SUMS." >&2
+  exit 1
+fi
+
+require_root_owned_path() {
+  local path="$1"
+  local uid mode
+  if [[ -L "$path" || ! -e "$path" ]]; then
+    echo "Error: missing or symlinked path: $path" >&2
+    exit 1
+  fi
+  uid="$(stat -c %u "$path")"
+  mode="$(stat -c %a "$path")"
+  if [[ "$uid" != "0" ]]; then
+    echo "Error: refusing to run from non-root-owned path ($path, uid=$uid)." >&2
+    echo "Stage and verify the release bundle in a root-owned 0700 directory first (see README.md)." >&2
+    exit 1
+  fi
+  if (( (8#$mode & 8#022) != 0 )); then
+    echo "Error: refusing to trust group/world-writable path ($path, mode=$mode)." >&2
+    exit 1
+  fi
+}
+
+require_root_owned_path "$SRC_DIR"
+require_root_owned_path "$SRC_DIR/ui"
+require_root_owned_path "$SRC_DIR/hook"
+require_root_owned_path "$SCRIPT_PATH"
+require_root_owned_path "$SRC_DIR/SHA256SUMS"
+for rel in "${PAYLOAD_FILES[@]}"; do
+  require_root_owned_path "$SRC_DIR/$rel"
+done
+
+actual_sums_sha256="$(sha256sum "$SRC_DIR/SHA256SUMS" | awk '{print $1}')"
+if [[ "$actual_sums_sha256" != "$TRUST_SUMS_SHA256" ]]; then
+  echo "Error: SHA256SUMS digest ($actual_sums_sha256) does not match trusted digest ($TRUST_SUMS_SHA256)." >&2
+  exit 1
+fi
+
+echo "Verifying all payload files against trusted SHA256SUMS..."
+(cd "$SRC_DIR" && sha256sum -c --strict SHA256SUMS)
+
+for rel in "${PAYLOAD_FILES[@]}"; do
+  if ! awk -v target="$rel" '$2 == target { found=1; exit } END { exit !found }' "$SRC_DIR/SHA256SUMS"; then
+    echo "Error: SHA256SUMS is missing required entry: $rel" >&2
+    exit 1
+  fi
 done
 
 hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]:-} "')
@@ -65,61 +141,29 @@ if [[ "$hooks" != *" omarchy-splash "* ]]; then
   exit 1
 fi
 
-if (( EUID != 0 )); then
-  if (( AS_ROOT )); then
-    echo "Error: privilege escalation failed." >&2
-    exit 1
-  fi
-  args=(--as-root)
-  (( REBUILD == 0 )) && args+=(--no-rebuild)
-  exec sudo -- /bin/bash "$SCRIPT_PATH" "${args[@]}"
-fi
-
 umask 022
-
-STAGE_DIR="$(mktemp -d /run/omx-lukspage-stage.XXXXXX)"
 BUNDLE_STAGE="$(mktemp -d /usr/local/share/omx-lukspage.stage.XXXXXX)"
 cleanup() {
-  rm -rf "$STAGE_DIR" "$BUNDLE_STAGE"
+  rm -rf "$BUNDLE_STAGE"
 }
 trap cleanup EXIT
-chmod 0700 "$STAGE_DIR"
 
-# Copy only explicit allowlisted non-symlink regular files into the root-only stage
-# before verifying checksums, preventing TOCTOU swaps from a user-writable checkout.
-stage_file() {
-  local rel="$1"
-  local src="$SRC_DIR/$rel"
-  if [[ -L "$src" || ! -f "$src" ]]; then
-    echo "Error: missing or symlinked payload file: $src" >&2
-    exit 1
-  fi
-  install -Dm 0600 "$src" "$STAGE_DIR/$rel"
-}
-
-for rel in "${UI_FILES[@]}" "${HOOK_FILES[@]}" "SHA256SUMS"; do
-  stage_file "$rel"
-done
-
-if ! cmp -s "$STAGE_DIR/SHA256SUMS" <(printf '%s\n' "$PINNED_SHA256SUMS"); then
-  echo "Error: repository SHA256SUMS does not match the reviewed pinned manifest." >&2
-  exit 1
-fi
-
-echo "Verifying staged bundle integrity inside root stage..."
-(cd "$STAGE_DIR" && sha256sum -c --strict - <<<"$PINNED_SHA256SUMS")
-
-echo "Staging verified immutable root bundle at $BUNDLE_DEST..."
+echo "Installing verified immutable root bundle at $BUNDLE_DEST..."
 chown root:root "$BUNDLE_STAGE"
 chmod 0755 "$BUNDLE_STAGE"
 install -d -m 0755 -o root -g root "$BUNDLE_STAGE/ui" "$BUNDLE_STAGE/hook"
 
 for rel in "${UI_FILES[@]}" "${HOOK_FILES[@]}"; do
-  install -m 0444 -o root -g root "$STAGE_DIR/$rel" "$BUNDLE_STAGE/$rel"
+  install -m 0444 -o root -g root "$SRC_DIR/$rel" "$BUNDLE_STAGE/$rel"
 done
-install -m 0444 -o root -g root "$STAGE_DIR/SHA256SUMS" "$BUNDLE_STAGE/SHA256SUMS"
+install -m 0544 -o root -g root "$SRC_DIR/uninstall.sh" "$BUNDLE_STAGE/uninstall.sh"
+install -m 0444 -o root -g root "$SRC_DIR/SHA256SUMS" "$BUNDLE_STAGE/SHA256SUMS"
 
-(cd "$BUNDLE_STAGE" && sha256sum -c --strict SHA256SUMS >/dev/null)
+# Re-verify the installed UI, hook, and uninstaller inside the immutable bundle stage.
+(
+  cd "$BUNDLE_STAGE"
+  grep -E '  (ui/|hook/|uninstall\.sh$)' SHA256SUMS | sha256sum -c --strict - >/dev/null
+)
 
 chmod 0555 "$BUNDLE_STAGE/ui" "$BUNDLE_STAGE/hook" "$BUNDLE_STAGE"
 

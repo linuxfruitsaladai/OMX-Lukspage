@@ -67,7 +67,8 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 - **Horizontal run-length batching & zero-GC ticks**: Adjacent cells sharing a palette tone merge into one `ctx.fillRect(...)`, backed by precomputed `Float32Array`/`Uint8Array` buffers and a `256`-entry `SIN_LUT`.
 
 ### 3. Verified Immutable Bundle & `omarchy-splash` Overlay
-- **Zero edits to `/usr/share/omarchy/`**: Instead of patching packaged Omarchy files (which `omarchy update` overwrites), `install.sh` enters a single root boundary, stages only the explicit allowlisted `ui/*` and `hook/*` payload files (rejecting symlinks) into a `0700` `root:root` directory under `/run`, and **verifies every byte against `SHA256SUMS` and the pinned reviewed manifest** before installation.
+- **Zero edits to `/usr/share/omarchy/`**: Instead of patching packaged Omarchy files (which `omarchy update` overwrites), OMX-Lukspage keeps your system stock files intact and overlays its UI inside the initramfs via `mkinitcpio`.
+- **Pre-elevation Verification & Root-Owned Staging**: `install.sh` refuses to self-elevate or run from a user-writable checkout. You independently verify the release archive and `SHA256SUMS` unprivileged before `sudo`, extract into a `0700` `root:root` directory under `/run/omx-lukspage-stage`, and pass `--trust-sums-sha256` (the external digest of `SHA256SUMS`). `install.sh` verifies root ownership, non-writable permissions, and all 13 files (`install.sh`, `uninstall.sh`, `ui/*`, `hook/*`) against `SHA256SUMS` before installing anything.
 - **Immutable Root Bundle**: The verified payload is atomically installed as a read-only (`0555`/`0444`) `root:root` bundle at `/usr/local/share/omx-lukspage/`, and `/etc/initcpio/install/omx-lukspage` re-verifies `/usr/local/share/omx-lukspage/SHA256SUMS` and `root` ownership on every `mkinitcpio` / `omarchy-update-boot-splash` build before overlaying files onto `/usr/lib/omarchy-splash/ui/` inside the initramfs.
 - **Automatic Theme Sync**: Reads `/run/omarchy-splash/colors` (injected at boot from the ESP credential updated by `omarchy theme set`), matching `(background|accent)` signatures against all 22 stock `THEME_PALETTES` and computing a harmonious 6-tone palette for custom themes.
 - **Full Protocol Compatibility**: Preserves `/run/omarchy-splash/{request,answer,ready,dismissed,message,colors}`, `Esc` console fallback, `Shift+Tab` layout switching, and `splash.progress` IPC for seamless handoff to `startup-cover.qml`.
@@ -78,7 +79,7 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 
 - **Omarchy with `omarchy-splash`** active in `mkinitcpio` `HOOKS` (standard on encrypted x86 Omarchy installs; systems using systemd-initramfs + Plymouth such as Apple Silicon are not supported).
 - **Packages** (included with Omarchy's boot splash): `quickshell`, `sway`, `seatd`, `noto-fonts` (`/usr/share/fonts/noto/NotoSansMono-Regular.ttf`), `mkinitcpio`, and `omarchy-update-boot-splash`.
-- **`sudo` privileges** when running `./install.sh` or `./uninstall.sh` (to write `/etc/initcpio/install/omx-lukspage`, `/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf`, `/usr/local/share/omx-lukspage/`, and rebuild boot images).
+- **`sudo` privileges** when staging the verified release bundle into `/run/omx-lukspage-stage`, installing `/usr/local/share/omx-lukspage/`, `/etc/initcpio/install/omx-lukspage`, and `/etc/mkinitcpio.conf.d/zz-omx-lukspage.conf`, and rebuilding boot images (or running `/usr/local/share/omx-lukspage/uninstall.sh`).
 
 ---
 
@@ -95,31 +96,39 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 | `ui/Password.qml`, `ui/Layouts.qml`, `ui/SplashColors.qml`, `ui/Eye.qml`, `ui/Keyboard.qml` | Key routing, XKB layout switcher, ESP color loader, & vector icons |
 | `hook/omx-lukspage` | `mkinitcpio` install hook verifying `SHA256SUMS` & overlaying the UI bundle into the initramfs |
 | `hook/zz-omx-lukspage.conf` | `mkinitcpio.conf.d` drop-in appending `omx-lukspage` when `omarchy-splash` is enabled |
-| `SHA256SUMS` | Pinned SHA-256 manifest for all 11 boot-critical UI and hook files |
+| `SHA256SUMS` | Pinned SHA-256 manifest for all 13 boot-critical & installer files (`install.sh`, `uninstall.sh`, `ui/*`, `hook/*`) |
 | `preview.sh`, `preview.qml` | Safe desktop preview using `QT_QUICK_BACKEND=software` |
-| `install.sh`, `uninstall.sh` | Verify & stage immutable root bundle, rebuild boot images, or cleanly restore stock `omarchy-splash` |
+| `install.sh`, `uninstall.sh` | Root-stage verifier & immutable bundle installer, and root uninstaller |
 
 ---
 
 ## Installation & Usage
 
-### Option 1: Install via Omarchy Plugin CLI + Apply Boot Hook
-1. Add and enable the plugin from GitHub:
-   ```bash
-   omarchy plugin add https://github.com/linuxfruitsaladai/OMX-Lukspage.git --enable
-   ```
-2. Install the `mkinitcpio` boot-splash overlay and rebuild your boot images (`sudo`):
-   ```bash
-   ~/.config/omarchy/plugins/linuxfruitsaladai.omx-lukspage/install.sh
-   ```
-
-### Option 2: Clone & Install Standalone
+### 1. Optional: Install the Companion Omarchy Shell Plugin
+Adds `omarchy-shell lukspage status` and `omarchy-shell lukspage preview` (runs unprivileged in `omarchy-shell`):
 ```bash
-git clone https://github.com/linuxfruitsaladai/OMX-Lukspage.git
-cd OMX-Lukspage
-./install.sh
+omarchy plugin add https://github.com/linuxfruitsaladai/OMX-Lukspage.git --enable
 ```
-*(Use `./install.sh --no-rebuild` to stage files without rebuilding boot images right away.)*
+
+### 2. Install the Verified LUKS Boot-Splash Bundle
+Always verify the release archive and trust anchor **before** granting `sudo`, and never run `install.sh` as root directly from a user-writable checkout.
+
+1. **Download and verify the `v1.0.2` release archive unprivileged**:
+   ```bash
+   mkdir -p /tmp/omx-lukspage-release
+   gh release download v1.0.2 -R linuxfruitsaladai/OMX-Lukspage -D /tmp/omx-lukspage-release
+   cd /tmp/omx-lukspage-release
+   sha256sum -c omx-lukspage-v1.0.2.tar.gz.sha256
+   ```
+2. **Extract into a `0700` `root:root` staging directory and install with the trusted `SHA256SUMS` digest**:
+   ```bash
+   sudo install -d -m 0700 /run/omx-lukspage-stage
+   sudo tar --no-same-owner -xzf omx-lukspage-v1.0.2.tar.gz -C /run/omx-lukspage-stage
+   sudo /run/omx-lukspage-stage/install.sh \
+     --trust-sums-sha256 072b18acf8cd16c741f8de87e285387ecf3bc454c3990e5c914557ab755cf35d
+   sudo rm -rf /run/omx-lukspage-stage
+   ```
+   *(Pass `--no-rebuild` to `install.sh` to stage files without rebuilding boot images right away.)*
 
 ### Preview Safely Without Rebooting
 ```bash
@@ -131,9 +140,10 @@ omarchy-shell lukspage preview
 - Type `unlock` + **Enter**, or press **Esc**, to close the preview.
 - Press **Tab** (or click the eye icon) to toggle password visibility, **Shift+Tab** to cycle keyboard layouts, and click the `OMARCHY` wordmark to cycle etch animations.
 
-### Check Hook Status / Rebuild Manually
+### Check Hook Status / Verify Bundle / Rebuild Manually
 ```bash
 omarchy-shell lukspage status
+(cd /usr/local/share/omx-lukspage && sha256sum -c --strict SHA256SUMS)
 sudo omarchy-update-boot-splash
 ```
 
@@ -141,17 +151,13 @@ sudo omarchy-update-boot-splash
 If installed via `omarchy plugin add`:
 ```bash
 omarchy plugin update linuxfruitsaladai.omx-lukspage
-~/.config/omarchy/plugins/linuxfruitsaladai.omx-lukspage/install.sh
 ```
-If cloned manually:
-```bash
-git pull && ./install.sh
-```
+Then repeat step 2 above with the latest verified release tag and its `SHA256SUMS` digest.
 
 ### Safe Removal
-Restores Omarchy's stock `omarchy-splash` boot screen and rebuilds your boot images:
+Restores Omarchy's stock `omarchy-splash` boot screen and rebuilds your boot images using the root-owned uninstaller:
 ```bash
-./uninstall.sh
+sudo /usr/local/share/omx-lukspage/uninstall.sh
 # And if added as an Omarchy plugin:
 omarchy plugin remove linuxfruitsaladai.omx-lukspage
 ```
