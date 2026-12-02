@@ -113,17 +113,18 @@ omarchy plugin add https://github.com/linuxfruitsaladai/OMX-Lukspage.git --enabl
 ### 2. Install the Verified LUKS Boot-Splash Bundle
 Always verify the release archive and trust anchor **before** granting `sudo`, and never run `install.sh` as root directly from a user-writable checkout.
 
-1. **Download and verify the `v1.0.2` release archive unprivileged**:
+1. **Download the `v1.0.3` release archive and verify its pinned SHA-256 digest unprivileged** (pinned to the reviewed commit, not a `.sha256` file fetched alongside the archive):
    ```bash
    mkdir -p /tmp/omx-lukspage-release
-   gh release download v1.0.2 -R linuxfruitsaladai/OMX-Lukspage -D /tmp/omx-lukspage-release
-   cd /tmp/omx-lukspage-release
-   sha256sum -c omx-lukspage-v1.0.2.tar.gz.sha256
+   gh release download v1.0.3 -R linuxfruitsaladai/OMX-Lukspage -p omx-lukspage-v1.0.3.tar.gz -D /tmp/omx-lukspage-release
+   printf '%s  %s\n' \
+     '7a534fd60a679a2ed02884be13115772c9a5fe671728e9cb23fd5966fab7860e' \
+     '/tmp/omx-lukspage-release/omx-lukspage-v1.0.3.tar.gz' | sha256sum -c -
    ```
-2. **Extract into a `0700` `root:root` staging directory and install with the trusted `SHA256SUMS` digest**:
+2. **Extract into a `0700` `root:root` staging directory and run the verified installer**:
    ```bash
    sudo install -d -m 0700 /run/omx-lukspage-stage
-   sudo tar --no-same-owner -xzf omx-lukspage-v1.0.2.tar.gz -C /run/omx-lukspage-stage
+   sudo tar --no-same-owner -xzf /tmp/omx-lukspage-release/omx-lukspage-v1.0.3.tar.gz -C /run/omx-lukspage-stage
    sudo /run/omx-lukspage-stage/install.sh \
      --trust-sums-sha256 072b18acf8cd16c741f8de87e285387ecf3bc454c3990e5c914557ab755cf35d
    sudo rm -rf /run/omx-lukspage-stage
