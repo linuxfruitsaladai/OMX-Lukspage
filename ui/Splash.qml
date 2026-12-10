@@ -50,7 +50,10 @@ PanelWindow {
     id: pixelField
     anchors.fill: parent
     active: true
-    showWordmark: true
+    showWordmark: window.shell.showWordmark !== undefined ? window.shell.showWordmark : true
+    wordmarkText: window.shell.wordmarkText || "OMARCHY"
+    overridePaletteSpec: window.shell.overridePaletteSpec || null
+    overrideEtchMode: window.shell.etchMode || ""
     backgroundColor: window.colors.background
     foregroundColor: window.colors.foreground
     accentColor: window.colors.accent
@@ -109,7 +112,9 @@ PanelWindow {
     width: window.fieldWidth
     height: window.fieldHeight
     x: (parent.width - width) / 2
-    y: window.heroWordmarkBottomY + window.heroWordmarkGap
+    y: pixelField.showWordmark
+      ? (window.heroWordmarkBottomY + window.heroWordmarkGap)
+      : Math.round((parent.height - window.fieldHeight) / 2)
     color: Qt.alpha(window.colors.background, 0.8)
     border.width: window.outlineThickness
     border.color: borderColor

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "linuxfruitsaladai.omx-lukspage",
   "name": "OMX-Lukspage",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "author": "LinuxFruitSalad-HAZK",
   "license": "MIT",
-  "description": "Animated Bayer-dithered pixel field and etched OMARCHY wordmark for Omarchy's LUKS disk-unlock boot prompt, matching OMX-LockScreen-LFS.",
+  "description": "Animated Bayer-dithered pixel field and etched wordmark for Omarchy's LUKS disk-unlock boot prompt, matching OMX-LockScreen-LFS with OMX-Base 10M-color OKLab/OKLCH and custom wordmark cohesion.",
   "kinds": [
     "service"
   ],

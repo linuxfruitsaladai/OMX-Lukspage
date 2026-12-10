@@ -22,10 +22,16 @@ ShellRoot {
   property string lastSubmitted: ""
 
   readonly property var colors: theme.colors
+  readonly property var overridePaletteSpec: theme.overridePaletteSpec
+  readonly property bool showWordmark: theme.showWordmark
+  readonly property string wordmarkText: theme.wordmarkText
+  readonly property string etchMode: theme.etchMode
 
   Ui.SplashColors {
     id: theme
     path: Quickshell.env("OMX_PREVIEW_COLORS") || "/var/lib/omarchy/login/colors"
+    omxConfigPath: Quickshell.env("OMX_BASE_STATE_PATH") || (Quickshell.env("HOME") + "/.local/state/omarchy/omx-base/state.json")
+    watchOmxConfig: true
   }
 
   function showPointer() {}

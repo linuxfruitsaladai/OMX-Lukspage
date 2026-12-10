@@ -31,6 +31,10 @@ ShellRoot {
   property string message: ""
 
   readonly property var colors: theme.colors
+  readonly property var overridePaletteSpec: theme.overridePaletteSpec
+  readonly property bool showWordmark: theme.showWordmark
+  readonly property string wordmarkText: theme.wordmarkText
+  readonly property string etchMode: theme.etchMode
 
   property bool pointerShown: false
 
@@ -88,6 +92,7 @@ ShellRoot {
   SplashColors {
     id: theme
     path: root.run + "/colors"
+    omxConfigPath: Qt.resolvedUrl("omx-base-luks.json").toString().replace(/^file:\/\//, "")
   }
 
   FileView {

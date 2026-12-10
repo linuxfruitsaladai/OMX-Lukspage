@@ -43,6 +43,20 @@ build() {
     fi
     add_file "$ui_dir/$file" "/usr/lib/omarchy-splash/ui/$file" 644
   done
+
+  # Optional root-owned OMX-Base LUKS configuration snapshot (non-executable JSON data).
+  local omx_cfg_dir="/etc/omx-lukspage"
+  local omx_cfg="$omx_cfg_dir/omx-base-luks.json"
+  if [[ -e "$omx_cfg" ]]; then
+    if [[ -d "$omx_cfg_dir" && ! -L "$omx_cfg_dir" && -f "$omx_cfg" && ! -L "$omx_cfg" \
+          && "$(stat -c %u "$omx_cfg_dir")" == "0" && "$(stat -c %u "$omx_cfg")" == "0" \
+          && $(( 8#$(stat -c %a "$omx_cfg_dir") & 8#022 )) -eq 0 \
+          && $(( 8#$(stat -c %a "$omx_cfg") & 8#022 )) -eq 0 ]]; then
+      add_file "$omx_cfg" "/usr/lib/omarchy-splash/ui/omx-base-luks.json" 644
+    else
+      warning "omx-lukspage: skipping untrusted $omx_cfg (requires root-owned non-symlink regular file)"
+    fi
+  fi
 }
 
 help() {

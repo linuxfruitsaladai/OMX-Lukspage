@@ -15,18 +15,23 @@
 
 ```toml
 [recipe]
-vibe      = "OMX-LockScreen-LFS / omarchy.org HeroPixelField + etched OMARCHY wordmark"
+vibe      = "OMX-LockScreen-LFS / omarchy.org HeroPixelField + etched OMARCHY wordmark + OMX-Base 10M OKLCH sync"
 layout    = "Dead-center OMARCHY (50% X, 50% Y) + 381x67 LUKS password box stacked below"
 diet      = "1px-per-cell Canvas + run-length fillRect tuned for initramfs software rendering"
 unlock    = ["cryptsetup LUKS via omarchy-splash", "Tab / Alt+F8 reveal", "Shift+Tab layout switch", "Esc console fallback"]
-themes    = "All 22 Omarchy stock palettes + dynamic fallback from /run/omarchy-splash/colors"
+themes    = "All 22 Omarchy stock palettes + live OMX-Base Studio (1-5c OKLab/OKLCH, Quirky & custom wordmark)"
 ```
 
 ---
 
 ## Showcase
 
-### 1. Boot-In Reveal & `OMARCHY` Wordmark Etch
+### 1. Verified Boot-Splash Setup & OMX-Base Studio Integration
+Stage the immutable `SHA256SUMS`-verified initramfs bundle in 2 steps, preview live without rebooting, and sync **LUKS Page** colors (`1–5` OKLab/OKLCH stops, `500` presets, `Quirky` harmony, custom pixel wordmarks) **independently** or **All 3 Together** from [**OMX-Base-theme**](https://github.com/linuxfruitsaladai/OMX-Base-theme):
+
+![OMX-Lukspage setup and OMX-Base Studio sync](assets/demo-setup-omx-base.gif)
+
+### 2. Boot-In Reveal & `OMARCHY` Wordmark Etch
 Staggered Bayer reveal across the pixel field inside the initramfs while the `OMARCHY` wordmark etches in (`laseretch`) and settles into the 5-tone gradient logo above the centered LUKS disk password prompt.
 
 ![Boot-in reveal and wordmark etch animation](assets/demo-etch-reveal.gif)
@@ -70,7 +75,7 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 - **Zero edits to `/usr/share/omarchy/`**: Instead of patching packaged Omarchy files (which `omarchy update` overwrites), OMX-Lukspage keeps your system stock files intact and overlays its UI inside the initramfs via `mkinitcpio`.
 - **Pre-extraction Protected Staging & Verification**: `install.sh` refuses to self-elevate or run from a user-writable checkout. You download the release archive into a private `mktemp -d` directory, copy it into a unique `0700` `root:root` staging directory (`sudo mktemp -d /run/omx-lukspage-stage.XXXXXX`), verify the protected `root:root` copy's SHA-256 against the pinned digest before extraction, and pass `--trust-sums-sha256` (the external digest of `SHA256SUMS`). `install.sh` verifies root ownership, non-writable permissions, and all 13 files (`install.sh`, `uninstall.sh`, `ui/*`, `hook/*`) against `SHA256SUMS` before installing anything.
 - **Immutable Root Bundle**: The verified payload is atomically installed as a read-only (`0555`/`0444`) `root:root` bundle at `/usr/local/share/omx-lukspage/`, and `/etc/initcpio/install/omx-lukspage` re-verifies `/usr/local/share/omx-lukspage/SHA256SUMS` and `root` ownership on every `mkinitcpio` / `omarchy-update-boot-splash` build before overlaying files onto `/usr/lib/omarchy-splash/ui/` inside the initramfs.
-- **Automatic Theme Sync**: Reads `/run/omarchy-splash/colors` (injected at boot from the ESP credential updated by `omarchy theme set`), matching `(background|accent)` signatures against all 22 stock `THEME_PALETTES` and computing a harmonious 6-tone palette for custom themes.
+- **Automatic Theme & OMX-Base Sync**: Reads `/run/omarchy-splash/colors` (injected at boot from the ESP credential updated by `omarchy theme set` or `OMX-Base Studio`) and `/etc/omarchy/omx-base-luks.json` (`1–5` OKLab/OKLCH stops, custom wordmark, etch mode, independent `LUKS Page` vs `All 3 Together`), matching `(background|accent)` signatures against all 22 stock `THEME_PALETTES` and computing a harmonious palette for custom themes.
 - **Full Protocol Compatibility**: Preserves `/run/omarchy-splash/{request,answer,ready,dismissed,message,colors}`, `Esc` console fallback, `Shift+Tab` layout switching, and `splash.progress` IPC for seamless handoff to `startup-cover.qml`.
 
 ---
@@ -88,11 +93,11 @@ In early boot there is no Mesa/GPU userspace in the initramfs — `omarchy-splas
 | File | Purpose |
 | --- | --- |
 | `manifest.json` | Omarchy plugin manifest (`linuxfruitsaladai.omx-lukspage`) |
-| `Service.qml` | Optional Omarchy shell service exposing `omarchy-shell lukspage status\|preview` |
+| `Service.qml` | Omarchy shell service exposing `omarchy-shell lukspage status\|preview\|syncState` and watching OMX-Base state |
 | `ui/shell.qml` | Initramfs Quickshell root (`omarchy-splash` request/answer/IPC protocol) |
 | `ui/Splash.qml` | Centered `OMARCHY` + `381×67` LUKS password prompt, shake/ripples, progress bar |
-| `ui/PixelField.qml` | Dual-canvas Bayer pixel field & `OMARCHY` wordmark etch renderer |
-| `ui/PixelFieldModel.js` | Noise tables, 8×8 Bayer matrix, `81×19` wordmark bitmap, & 22 theme palettes |
+| `ui/PixelField.qml` | Dual-canvas Bayer pixel field, `1–5c` stops, custom wordmark & etch renderer |
+| `ui/PixelFieldModel.js` | Noise tables, 8×8 Bayer matrix, `81×19` + dynamic `7×11` wordmark bitmap, OKLab/OKLCH math, `13` harmonies & 22 theme palettes |
 | `ui/Password.qml`, `ui/Layouts.qml`, `ui/SplashColors.qml`, `ui/Eye.qml`, `ui/Keyboard.qml` | Key routing, XKB layout switcher, ESP color loader, & vector icons |
 | `hook/omx-lukspage` | `mkinitcpio` install hook verifying `SHA256SUMS` & overlaying the UI bundle into the initramfs |
 | `hook/zz-omx-lukspage.conf` | `mkinitcpio.conf.d` drop-in appending `omx-lukspage` when `omarchy-splash` is enabled |
@@ -113,25 +118,28 @@ omarchy plugin add https://github.com/linuxfruitsaladai/OMX-Lukspage.git --enabl
 ### 2. Install the Verified LUKS Boot-Splash Bundle
 Always verify the release archive and trust anchor **before** granting `sudo`, and never run `install.sh` as root directly from a user-writable checkout.
 
-1. **Download the `v1.0.3` release archive into a private temporary directory, move it into a `0700` `root:root` stage under `/run`, and verify the protected copy's pinned SHA-256 digest before extraction**:
+1. **Download the `v1.1.0` release archive into a private temporary directory, move it into a `0700` `root:root` stage under `/run`, and verify the protected copy's pinned SHA-256 digest before extraction**:
    ```bash
    stage_dl="$(mktemp -d)"
-   gh release download v1.0.3 -R linuxfruitsaladai/OMX-Lukspage -p omx-lukspage-v1.0.3.tar.gz -D "$stage_dl"
+   gh release download v1.1.0 -R linuxfruitsaladai/OMX-Lukspage -p omx-lukspage-v1.1.0.tar.gz -D "$stage_dl"
    stage_root="$(sudo mktemp -d /run/omx-lukspage-stage.XXXXXX)"
-   sudo install -m 0600 -o root -g root "$stage_dl/omx-lukspage-v1.0.3.tar.gz" "$stage_root/omx-lukspage-v1.0.3.tar.gz"
+   sudo install -m 0600 -o root -g root "$stage_dl/omx-lukspage-v1.1.0.tar.gz" "$stage_root/omx-lukspage-v1.1.0.tar.gz"
    rm -rf "$stage_dl"
    printf '%s  %s\n' \
-     '7a534fd60a679a2ed02884be13115772c9a5fe671728e9cb23fd5966fab7860e' \
-     "$stage_root/omx-lukspage-v1.0.3.tar.gz" | sudo sha256sum -c -
+     'f219f270aa4e353ad3c60e3a1cbdf75a68132224d3378e577467e7b53ae5882e' \
+     "$stage_root/omx-lukspage-v1.1.0.tar.gz" | sudo sha256sum -c -
    ```
 2. **Extract inside the protected `root:root` stage and run the verified installer**:
    ```bash
-   sudo tar --no-same-owner -xzf "$stage_root/omx-lukspage-v1.0.3.tar.gz" -C "$stage_root"
+   sudo tar --no-same-owner -xzf "$stage_root/omx-lukspage-v1.1.0.tar.gz" -C "$stage_root"
    sudo "$stage_root/install.sh" \
-     --trust-sums-sha256 072b18acf8cd16c741f8de87e285387ecf3bc454c3990e5c914557ab755cf35d
+     --trust-sums-sha256 d6672ec4457d1b3a0819b4ed8e25cfd234f51787e8dd7bb5d7db7f37e7970b1f
    sudo rm -rf "$stage_root"
    ```
    *(Pass `--no-rebuild` to `install.sh` to stage files without rebuilding boot images right away.)*
+
+### Optional: Customize LUKS Page Independently with OMX-Base Studio
+When paired with [**OMX-Base-theme**](https://github.com/linuxfruitsaladai/OMX-Base-theme), select **LUKS Page** (independent) or **All 3 Together** inside OMX-Base Studio (`omarchy-shell background openStudio`) to choose any `1–5` color palette, `quirky`/`mixed`/`mono`/`dualtone` harmony, etch mode, or custom pixel wordmark and sync it to `/etc/omarchy/omx-base-luks.json` & `omarchy-splash`.
 
 ### Preview Safely Without Rebooting
 ```bash
