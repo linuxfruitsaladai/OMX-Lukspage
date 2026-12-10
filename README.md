@@ -29,7 +29,7 @@ themes    = "All 22 Omarchy stock palettes + live OMX-Base Studio (1-5c OKLab/OK
 ### 1. Verified Boot-Splash Setup & OMX-Base Studio Integration
 Stage the immutable `SHA256SUMS`-verified initramfs bundle in 2 steps, preview live without rebooting, and sync **LUKS Page** colors (`1–5` OKLab/OKLCH stops, `500` presets, `Quirky` harmony, custom pixel wordmarks) **independently** or **All 3 Together** from [**OMX-Base-theme**](https://github.com/linuxfruitsaladai/OMX-Base-theme):
 
-![OMX-Lukspage setup and OMX-Base Studio sync](assets/demo-setup-omx-base.gif)
+![OMX-Lukspage setup and OMX-Base Studio sync](assets/demo-omx-base-sync.gif)
 
 ### 2. Boot-In Reveal & `OMARCHY` Wordmark Etch
 Staggered Bayer reveal across the pixel field inside the initramfs while the `OMARCHY` wordmark etches in (`laseretch`) and settles into the 5-tone gradient logo above the centered LUKS disk password prompt.
